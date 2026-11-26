@@ -104,52 +104,59 @@ menu_button_up () {
 MENU_BTN_EVENTS="$EVENT_PATH_READ_INPUTS_SPRUCE"
 [ -n "$EVENT_PATH_VOLUME" ] && [ -c "$EVENT_PATH_VOLUME" ] && [ "$EVENT_PATH_VOLUME" != "$EVENT_PATH_READ_INPUTS_SPRUCE" ] && MENU_BTN_EVENTS="$MENU_BTN_EVENTS $EVENT_PATH_VOLUME"
 
-getevent -pid $$ $MENU_BTN_EVENTS | while read line; do
-    log_message "menubutton_watchdog.sh: $line" -v
+# Restart the reader whenever the getevent pipe exits: getevent exits when an input
+# device goes away (e.g. miyoo_inputd restarting after stick calibration recreates the
+# pad node), and the new node only appears once the daemon is back.
+while true; do
+    getevent -pid $$ $MENU_BTN_EVENTS | while read line; do
+        log_message "menubutton_watchdog.sh: $line" -v
 
-    case $line in
-        # Home key down
-        *"key $B_MENU 1"*)
-                [ "$select_held" = "false" ] && menu_button_down
-            ;;
+        case $line in
+            # Home key down
+            *"key $B_MENU 1"*)
+                    [ "$select_held" = "false" ] && menu_button_down
+                ;;
 
-        # Home key up
-        *"key $B_MENU 0"*)
-                menu_button_up
-            ;;
+            # Home key up
+            *"key $B_MENU 0"*)
+                    menu_button_up
+                ;;
 
-        *"key $B_SELECT 1"*)
-            [ -e /tmp/menubtn ] && swap_dpad_analog_toggle
-            cancel_menu_hold
-            resume_drastic
-            select_held=true
-            ;;
+            *"key $B_SELECT 1"*)
+                [ -e /tmp/menubtn ] && swap_dpad_analog_toggle
+                cancel_menu_hold
+                resume_drastic
+                select_held=true
+                ;;
 
-        *"key $B_SELECT 0"*)
-            cancel_menu_hold
-            resume_drastic
-            select_held=false
-            ;;
-        *"key $B_START 1"*  | \
-        *"key $B_R1"*      | \
-        *"key $B_R2"*      | \
-        *"key $B_R3"*      | \
-        *"key $B_L1"*      | \
-        *"key $B_L2"*      | \
-        *"key $B_L3"*      | \
-        *"key $B_A 1"*     | \
-        *"key $B_B 1"*     | \
-        *"key $B_X 1"*     | \
-        *"key $B_Y 1"*     | \
-        *"key $B_VOLUP 1"* | \
-        *"key $B_VOLDOWN 1"* | \
-        *"key $B_LEFT"*    | \
-        *"key $B_RIGHT"*   | \
-        *"key $B_UP"*      | \
-        *"key $B_DOWN"* )
-            cancel_menu_hold
-            resume_drastic
-            ;;
-        esac
+            *"key $B_SELECT 0"*)
+                cancel_menu_hold
+                resume_drastic
+                select_held=false
+                ;;
+            *"key $B_START 1"*  | \
+            *"key $B_R1"*      | \
+            *"key $B_R2"*      | \
+            *"key $B_R3"*      | \
+            *"key $B_L1"*      | \
+            *"key $B_L2"*      | \
+            *"key $B_L3"*      | \
+            *"key $B_A 1"*     | \
+            *"key $B_B 1"*     | \
+            *"key $B_X 1"*     | \
+            *"key $B_Y 1"*     | \
+            *"key $B_VOLUP 1"* | \
+            *"key $B_VOLDOWN 1"* | \
+            *"key $B_LEFT"*    | \
+            *"key $B_RIGHT"*   | \
+            *"key $B_UP"*      | \
+            *"key $B_DOWN"* )
+                cancel_menu_hold
+                resume_drastic
+                ;;
+            esac
+    done
+    log_message "menubutton_watchdog.sh: getevent pipe exited, restarting..."
+    sleep 1
 done
 

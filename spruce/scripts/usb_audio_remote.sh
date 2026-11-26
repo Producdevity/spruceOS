@@ -8,7 +8,8 @@
 # A press steps the volume through the device's volume_up/volume_down, so the
 # card, the codec and the level stored for the UI move together. A held button
 # autorepeats; that steps at most every 0.3 s, the pace of buttons_watchdog.sh.
-# Whatever starts it must stop it: getevent keeps running after its nodes go.
+# getevent exits when its nodes go, which ends this reader; whatever starts it
+# still stops it when the remote should no longer be read.
 
 . /mnt/SDCARD/spruce/scripts/helperFunctions.sh
 

@@ -174,158 +174,165 @@ EVENTS="$EVENT_PATH_READ_INPUTS_SPRUCE"
 # Only when it is another node: where the volume keys live on the pad (MagicX), naming
 # it twice made getevent read every event twice and each key step twice.
 [ -n "$EVENT_PATH_VOLUME" ] && [ -c "$EVENT_PATH_VOLUME" ] && [ "$EVENT_PATH_VOLUME" != "$EVENT_PATH_READ_INPUTS_SPRUCE" ] && EVENTS="$EVENTS $EVENT_PATH_VOLUME"
-getevent $EVENTS | while read line; do
-    # first print event code to log file
-    # handle hotkeys and volume buttons
-    case $line in
-        *"key $B_START 1"*) # START key down
-            START_DOWN=true
-        ;;
-        *"key $B_START 0"*) # START key up
-            START_DOWN=false
-        ;;
-        *"key $B_SELECT 1"*) # SELECT key down
-            SELECT_DOWN=true
-        ;;
-        *"key $B_SELECT 0"*) # SELECT key up
-            SELECT_DOWN=false
-        ;;
-        *"key $B_L1 1"*) # L1 key down
-            if [ "$START_DOWN" = true ] && start_lr_brightness_active ; then
-                device_backlight_down
-            fi
-        ;;
-        *"key $B_R1 1"*) # R1 key down
-            if [ "$START_DOWN" = true ] && start_lr_brightness_active ; then
-                device_backlight_up
-            fi
-        ;;
-        *"$SS_B1_PRESS"*) # Screenshot key 1 down
-            SS_B1_DOWN=true
-            if [ "$SS_B2_DOWN" = true ] && [ "$SS_B3_DOWN" = true ] ; then
-                take_screenshot_bg &
-            fi
-        ;;
-        *"$SS_B1_REL"*) # Screenshot key 1 up
-            SS_B1_DOWN=false
-        ;;
-        *"$SS_B2_PRESS"*) # Screenshot key 2 down
-            SS_B2_DOWN=true
-            if [ "$SS_B1_DOWN" = true ] && [ "$SS_B3_DOWN" = true ] ; then
-                take_screenshot_bg &
-            fi
-        ;;
-        *"$SS_B2_REL"*) # Screenshot key 2 up
-            SS_B2_DOWN=false
-        ;;
-        *"$SS_B3_PRESS"*) # Screenshot key 3 down
-            SS_B3_DOWN=true
-            if [ "$SS_B1_DOWN" = true ] && [ "$SS_B2_DOWN" = true ] ; then
-                take_screenshot_bg &
-            fi
-        ;;
-        *"$SS_B3_REL"*) # Screenshot key 3 up
-            SS_B3_DOWN=false
-        ;;
-        *"key $B_VOLDOWN 1"*) # VOLUMEDOWN key down
-            # Volume keys that live on the gamepad node (Miniloong) are PyUI's while
-            # a menu is up: it shows the indicator and saves the level, and acting
-            # here as well would double every step. In game PyUI is gone and this
-            # is the only handler.
-            if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
-            [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
-            PID_DOWN=""
-            [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
-            PID_UP=""
-
-            if menu_vol_brightness_active; then
-                device_backlight_down # ensure fire the first run
-                device_backlight_down_bg &
-                PID_DOWN=$!
-            else
-                volume_down # ensure fire the first run
-                CURR_VOLUME=$(get_volume_level)
-                volume_down_bg &
-                PID_DOWN=$!
-            fi
-        ;;
-        *"key $B_VOLDOWN 0"*) # VOLUMEDOWN key up
-            [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
-            PID_DOWN=""
-        ;;
-        *"key $B_VOLUP 1"*) # VOLUMEUP key down
-            # Volume keys that live on the gamepad node (Miniloong) are PyUI's while
-            # a menu is up: it shows the indicator and saves the level, and acting
-            # here as well would double every step. In game PyUI is gone and this
-            # is the only handler.
-            if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
-            [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
-            PID_UP=""
-            [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
-            PID_DOWN=""
-
-            if menu_vol_brightness_active; then
-                device_backlight_up # ensure fire the first run
-                device_backlight_up_bg &
-                PID_UP=$!
-            else
-                volume_up # ensure fire the first run
-                CURR_VOLUME=$(get_volume_level)
-                volume_up_bg &
-                PID_UP=$!
-            fi
-        ;;
-        *"key $B_VOLUP 0"*) # VOLUMEUP key up
-            [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
-            PID_UP=""
-        ;;
-        *"key $B_HOME 1"*) # Home Button Pressed
-            device_home_button_pressed
-        ;;
-        *"key $B_L3 1") # L3 pressed
-            if [ "$B_VOLDOWN" = "DOESNT_EXIST" ] && [ "$SELECT_DOWN" = "true" ]; then
+# Restart the reader whenever the getevent pipe exits: getevent exits when an input
+# device goes away (e.g. miyoo_inputd restarting after stick calibration recreates the
+# pad node), and the new node only appears once the daemon is back.
+while true; do
+    getevent -pid $$ $EVENTS | while read line; do
+        # first print event code to log file
+        # handle hotkeys and volume buttons
+        case $line in
+            *"key $B_START 1"*) # START key down
+                START_DOWN=true
+            ;;
+            *"key $B_START 0"*) # START key up
+                START_DOWN=false
+            ;;
+            *"key $B_SELECT 1"*) # SELECT key down
+                SELECT_DOWN=true
+            ;;
+            *"key $B_SELECT 0"*) # SELECT key up
+                SELECT_DOWN=false
+            ;;
+            *"key $B_L1 1"*) # L1 key down
+                if [ "$START_DOWN" = true ] && start_lr_brightness_active ; then
+                    device_backlight_down
+                fi
+            ;;
+            *"key $B_R1 1"*) # R1 key down
+                if [ "$START_DOWN" = true ] && start_lr_brightness_active ; then
+                    device_backlight_up
+                fi
+            ;;
+            *"$SS_B1_PRESS"*) # Screenshot key 1 down
+                SS_B1_DOWN=true
+                if [ "$SS_B2_DOWN" = true ] && [ "$SS_B3_DOWN" = true ] ; then
+                    take_screenshot_bg &
+                fi
+            ;;
+            *"$SS_B1_REL"*) # Screenshot key 1 up
+                SS_B1_DOWN=false
+            ;;
+            *"$SS_B2_PRESS"*) # Screenshot key 2 down
+                SS_B2_DOWN=true
+                if [ "$SS_B1_DOWN" = true ] && [ "$SS_B3_DOWN" = true ] ; then
+                    take_screenshot_bg &
+                fi
+            ;;
+            *"$SS_B2_REL"*) # Screenshot key 2 up
+                SS_B2_DOWN=false
+            ;;
+            *"$SS_B3_PRESS"*) # Screenshot key 3 down
+                SS_B3_DOWN=true
+                if [ "$SS_B1_DOWN" = true ] && [ "$SS_B2_DOWN" = true ] ; then
+                    take_screenshot_bg &
+                fi
+            ;;
+            *"$SS_B3_REL"*) # Screenshot key 3 up
+                SS_B3_DOWN=false
+            ;;
+            *"key $B_VOLDOWN 1"*) # VOLUMEDOWN key down
+                # Volume keys that live on the gamepad node (Miniloong) are PyUI's while
+                # a menu is up: it shows the indicator and saves the level, and acting
+                # here as well would double every step. In game PyUI is gone and this
+                # is the only handler.
                 if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
                 [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
                 PID_DOWN=""
                 [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
                 PID_UP=""
 
-                volume_down # ensure fire the first run
-                CURR_VOLUME=$(get_volume_level)
-                volume_down_bg &
-                PID_DOWN=$!
-            fi
-            L3_DOWN=true
-        ;;
-        *"key $B_L3 0") # L3 released
-            if [ "$B_VOLDOWN" = "DOESNT_EXIST" ]; then
-                [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
-                PID_UP=""
-            fi
-            L3_DOWN=false
-        ;;
-        *"key $B_R3 1") # L3 pressed
-            if [ "$B_VOLUP" = "DOESNT_EXIST" ] && [ "$SELECT_DOWN" = "true" ]; then
+                if menu_vol_brightness_active; then
+                    device_backlight_down # ensure fire the first run
+                    device_backlight_down_bg &
+                    PID_DOWN=$!
+                else
+                    volume_down # ensure fire the first run
+                    CURR_VOLUME=$(get_volume_level)
+                    volume_down_bg &
+                    PID_DOWN=$!
+                fi
+            ;;
+            *"key $B_VOLDOWN 0"*) # VOLUMEDOWN key up
+                [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
+                PID_DOWN=""
+            ;;
+            *"key $B_VOLUP 1"*) # VOLUMEUP key down
+                # Volume keys that live on the gamepad node (Miniloong) are PyUI's while
+                # a menu is up: it shows the indicator and saves the level, and acting
+                # here as well would double every step. In game PyUI is gone and this
+                # is the only handler.
                 if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
                 [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
                 PID_UP=""
                 [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
                 PID_DOWN=""
 
-                volume_up # ensure fire the first run
-                CURR_VOLUME=$(get_volume_level)
-                volume_up_bg &
-                PID_UP=$!
-            fi
-            if [ "$B_VOLUP" = "DOESNT_EXIST" ] && [ "$L3_DOWN" = "true" ]; then
-                swap_dpad_analog_toggle
-            fi
-        ;;
-        *"key $B_R3 0") # L3 released
-            if [ "$B_VOLDOWN" = "DOESNT_EXIST" ]; then
+                if menu_vol_brightness_active; then
+                    device_backlight_up # ensure fire the first run
+                    device_backlight_up_bg &
+                    PID_UP=$!
+                else
+                    volume_up # ensure fire the first run
+                    CURR_VOLUME=$(get_volume_level)
+                    volume_up_bg &
+                    PID_UP=$!
+                fi
+            ;;
+            *"key $B_VOLUP 0"*) # VOLUMEUP key up
                 [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
                 PID_UP=""
-            fi
-        ;;
-    esac
+            ;;
+            *"key $B_HOME 1"*) # Home Button Pressed
+                device_home_button_pressed
+            ;;
+            *"key $B_L3 1") # L3 pressed
+                if [ "$B_VOLDOWN" = "DOESNT_EXIST" ] && [ "$SELECT_DOWN" = "true" ]; then
+                    if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
+                    [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
+                    PID_DOWN=""
+                    [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
+                    PID_UP=""
+
+                    volume_down # ensure fire the first run
+                    CURR_VOLUME=$(get_volume_level)
+                    volume_down_bg &
+                    PID_DOWN=$!
+                fi
+                L3_DOWN=true
+            ;;
+            *"key $B_L3 0") # L3 released
+                if [ "$B_VOLDOWN" = "DOESNT_EXIST" ]; then
+                    [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
+                    PID_UP=""
+                fi
+                L3_DOWN=false
+            ;;
+            *"key $B_R3 1") # L3 pressed
+                if [ "$B_VOLUP" = "DOESNT_EXIST" ] && [ "$SELECT_DOWN" = "true" ]; then
+                    if [ "${VOLUME_KEYS_ON_PAD:-0}" = "1" ] && flag_check "in_menu"; then continue; fi
+                    [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
+                    PID_UP=""
+                    [ -n "$PID_DOWN" ] && kill "$PID_DOWN" 2>/dev/null
+                    PID_DOWN=""
+
+                    volume_up # ensure fire the first run
+                    CURR_VOLUME=$(get_volume_level)
+                    volume_up_bg &
+                    PID_UP=$!
+                fi
+                if [ "$B_VOLUP" = "DOESNT_EXIST" ] && [ "$L3_DOWN" = "true" ]; then
+                    swap_dpad_analog_toggle
+                fi
+            ;;
+            *"key $B_R3 0") # L3 released
+                if [ "$B_VOLDOWN" = "DOESNT_EXIST" ]; then
+                    [ -n "$PID_UP" ] && kill "$PID_UP" 2>/dev/null
+                    PID_UP=""
+                fi
+            ;;
+        esac
+    done
+    log_message "buttons_watchdog.sh: getevent pipe exited, restarting..."
+    sleep 1
 done
